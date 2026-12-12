@@ -95,6 +95,9 @@ resolver.define('getWidget', async ({ payload, context }) => {
   } catch (e) {
     if (isAuthError(e)) throw e;
     console.log('why-did-it-move getWidget failed', filterId, errorText(e));
+    if (e && e.step === 'filter' && (e.status === 404 || e.status === 400)) {
+      return { ok: false, state: 'filter-missing', error: 'The saved filter behind this number was deleted or is not shared with you. Pick another filter in the widget settings.' };
+    }
     return { ok: false, error: errorText(e) };
   }
 });

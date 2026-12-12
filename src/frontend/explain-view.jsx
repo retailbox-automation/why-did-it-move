@@ -92,7 +92,7 @@ export function Explanation({ filterId, baseline }) {
   if (!data) return <Inline space="space.100"><Spinner size="small" /><Text>Reading the filter and its history…</Text></Inline>;
   if (!data.ok) {
     return (
-      <SectionMessage appearance={data.state === 'unconfigured' ? 'information' : 'error'} title={data.state === 'unconfigured' ? 'Pick a saved filter' : 'Could not explain this number'}>
+      <SectionMessage appearance={data.state === 'unconfigured' ? 'information' : data.state === 'filter-missing' ? 'warning' : 'error'} title={data.state === 'unconfigured' ? 'Pick a saved filter' : data.state === 'filter-missing' ? 'Filter not available' : 'Could not explain this number'}>
         <Text>{data.error}</Text>
       </SectionMessage>
     );
