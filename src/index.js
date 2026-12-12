@@ -101,8 +101,19 @@ resolver.define('getWidget', async ({ payload, context }) => {
 
 resolver.define('searchFilters', async ({ payload }) => {
   try {
-    const list = await userJira().searchFilters(String((payload && payload.query) || '').slice(0, 100));
-    return { ok: true, filters: list };
+    const query = String((payload && payload.query) || '').slice(0, 100);
+    const list = await userJira().searchFilters(query, 50);
+    // Numbers the app already tracks (the sample one included) come first.
+    let tracked = [];
+    try {
+      await ensureSchema();
+      tracked = (await store.listMetrics()).map((m) => m.filterId);
+    } catch (e) {
+      tracked = [];
+    }
+    const rank = (f) => (tracked.includes(f.id) ? 0 : 1);
+    list.sort((a, b) => rank(a) - rank(b));
+    return { ok: true, filters: list.map((f) => ({ ...f, tracked: tracked.includes(f.id) })) };
   } catch (e) {
     if (isAuthError(e)) throw e;
     return { ok: false, error: errorText(e) };

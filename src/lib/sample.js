@@ -175,7 +175,9 @@ export async function stepFilter({ jira, store, accountId, ownerName, now = new 
   let board = mark.boardId ? { id: mark.boardId } : null;
   if (!board) {
     try {
-      const b = await jira.createBoard({ name: BOARD_NAME, type: 'kanban', filterId: Number(filterId), location: { type: 'project', projectKeyOrId: VOL.key } });
+      // A business project cannot hold an agile board (Jira: "The project is not supported"), so the
+      // board lives under the user who loads the sample; it still counts as a board on this filter.
+      const b = await jira.createBoard({ name: BOARD_NAME, type: 'kanban', filterId: Number(filterId), location: { type: 'user' } });
       board = { id: b.id, name: b.name };
       await setMark(jira, { boardId: b.id });
     } catch (e) {

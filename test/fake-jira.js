@@ -214,7 +214,7 @@ export function fakeJira({ failOn = {}, foreignProjects = [], hidden = [], lagSe
       log('createBoard', body.name);
       fail('createBoard');
       const id = pseq++;
-      boards.set(id, { id, name: body.name, filterId: String(body.filterId), projectKey: body.location.projectKeyOrId });
+      boards.set(id, { id, name: body.name, filterId: String(body.filterId), projectKey: body.location.type === 'project' ? body.location.projectKeyOrId : null });
       return { id, name: body.name };
     },
     async deleteBoard(id) {

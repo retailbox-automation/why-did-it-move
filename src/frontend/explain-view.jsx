@@ -177,7 +177,7 @@ export function SettingsForm({ config, onConfig }) {
     if (r.ok) setOwner(r.metric.definitionOwnerName);
   }
 
-  const options = filters.map((f) => ({ label: `${f.name}${f.ownerName ? ` · ${f.ownerName}` : ''}`, value: f.id }));
+  const options = filters.map((f) => ({ label: `${f.name}${f.ownerName ? ` · ${f.ownerName}` : ''}${f.tracked ? ' · tracked' : ''}`, value: f.id }));
   const current = options.find((o) => o.value === filterId) || (filterId ? { label: `Filter ${filterId}`, value: filterId } : null);
   return (
     <Stack space="space.150">
