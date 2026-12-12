@@ -40,11 +40,20 @@ week happen in a minute:
    owner instead), the definition and its owner.
 3. "What does Open volunteer requests count?" — the written definition, its owner and the JQL.
 
-## 5. Your own numbers
+## 5. The same tools from an external AI client (Atlassian MCP)
+1. Atlassian Administration → your site → **Connected apps** → Why Did It Move → **Details** → TOOLS →
+   **Enable tools** ("Expose tools to MCP-compatible apps").
+2. Connect an MCP client (Claude, Cursor and others) to `https://mcp.atlassian.com/forge/bbf22b05-d13c-4d63-99dc-2cf50e205c36`
+   and accept the OAuth consent. Three tools appear: `list-tracked-numbers`, `explain-number`,
+   `get-number-definition`.
+3. Call `explain-number` with `{"metric": "Open volunteer requests"}`: the same 42 → 37 with reasons, work item keys,
+   the filter rewrite and the definition. Work items the signed-in user cannot browse are counted, never named.
+
+## 6. Your own numbers
 Add the widget with any saved filter you can see. The app takes a snapshot when the widget is first shown
 and every hour after that; the explanation appears from the second snapshot on (**Snapshot now** takes one
 at once). Work items you cannot see are counted but never named.
 
-## 6. Clean up
+## 7. Clean up
 Settings → Apps → Why Did It Move → **Remove the example**. It deletes the two sample projects (only if
 they carry the app's sample mark), the sample filter and board, and the app's snapshots of that filter.

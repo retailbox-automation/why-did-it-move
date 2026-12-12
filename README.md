@@ -38,6 +38,7 @@ work getting done. Why Did It Move keeps the history and does the arithmetic.
 | `trigger` (installed/upgraded) | Forge SQL schema migrations |
 | `sql` | snapshots and definitions |
 | `rovo:agent` + 3 `action`s | list tracked numbers, explain a shift, give a definition |
+| `rovo:mcp` | the same three actions as tools for external AI clients through the Atlassian MCP server |
 
 No Forge LLM, no Forge Containers, no external egress: the app is eligible for **Runs on Atlassian**.
 
