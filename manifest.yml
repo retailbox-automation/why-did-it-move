@@ -97,6 +97,16 @@ modules:
         - explain-number
         - get-number-definition
 
+  # The same three tools for external AI clients (Claude, Cursor, …) through the Atlassian MCP server,
+  # once a site admin switches on "Expose tools to MCP-compatible apps" for this installation.
+  rovo:mcp:
+    - key: wdim-mcp
+      name: Why Did It Move
+      tools:
+        - list-tracked-numbers
+        - explain-number
+        - get-number-definition
+
   action:
     - key: list-tracked-numbers
       name: List tracked numbers

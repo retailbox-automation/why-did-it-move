@@ -206,3 +206,19 @@ test('viewer who has not granted access yet: the auth error reaches Forge (conse
   const app2 = { ...app, getFilter: async () => { throw authErr; } };
   await assert.rejects(() => explainMetric({ app: app2, user: user2, store, filterId: f.id, now: t }), /Authentication Required/);
 });
+
+test('jira.browsableIds: one permissions/check per 1000 ids, BROWSE_PROJECTS only', async () => {
+  const { makeJira } = await import('../src/lib/jira.js');
+  const sent = [];
+  const request = async (path, opt) => {
+    sent.push(JSON.parse(opt.body));
+    return { ok: true, text: async () => JSON.stringify({ projectPermissions: [{ permission: 'BROWSE_PROJECTS', issues: [10001, 10003] }, { permission: 'EDIT_ISSUES', issues: [10002] }] }) };
+  };
+  const route = (strings, ...vals) => strings.reduce((a, s, i) => a + s + (i < vals.length ? vals[i] : ''), '');
+  const jira = makeJira(request, route);
+  const ids = ['10001', '10002', '10003', 'not-a-number'];
+  const ok = await jira.browsableIds('acc-1', ids);
+  assert.deepEqual([...ok].sort(), ['10001', '10003']);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0], { accountId: 'acc-1', projectPermissions: [{ issues: [10001, 10002, 10003], permissions: ['BROWSE_PROJECTS'] }] });
+});

@@ -22,7 +22,7 @@ function errorText(e) {
 
 // The viewer has not granted the app access yet: let it reach Forge, which shows "Allow access".
 export function isAuthError(e) {
-  return Boolean(e && e.name === 'NEEDS_AUTHENTICATION_ERR');
+  return Boolean(e && (e.name === 'NEEDS_AUTHENTICATION_ERR' || e.name === 'NeedsAuthenticationError' || /NEEDS_AUTHENTICATION_ERR/.test(String(e.message || ''))));
 }
 
 // Read the filter (as the app first; private filters only as the viewer) and keep the metric's

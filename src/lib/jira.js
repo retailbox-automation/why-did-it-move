@@ -141,6 +141,24 @@ export function makeJira(request, route) {
       return out;
     },
 
+    // Which of these issues can this user browse? Called as the app, for callers where asUser() is not
+    // available (Rovo MCP tools): issues the user may not see are counted but never named.
+    async browsableIds(accountId, ids) {
+      const ok = new Set();
+      const numeric = [...new Set(ids.map(String))].filter((x) => /^\d+$/.test(x));
+      for (const part of chunks(numeric, 1000)) {
+        const r = await call('permissions', route`/rest/api/3/permissions/check`, {
+          method: 'POST',
+          body: JSON.stringify({ accountId, projectPermissions: [{ issues: part.map(Number), permissions: ['BROWSE_PROJECTS'] }] })
+        });
+        for (const p of (r && r.projectPermissions) || []) {
+          if (p.permission && p.permission !== 'BROWSE_PROJECTS') continue;
+          for (const id of p.issues || []) ok.add(String(id));
+        }
+      }
+      return ok;
+    },
+
     async boardsForFilter(filterId) {
       const r = await call('boards', route`/rest/agile/1.0/board?filterId=${filterId}&maxResults=20`);
       return (r.values || []).map((b) => ({

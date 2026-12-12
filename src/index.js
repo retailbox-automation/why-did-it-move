@@ -229,23 +229,41 @@ resolver.define('sampleStep', async ({ payload, context }) => {
 
 export const handler = resolver.getDefinitions();
 
-// ---------- Rovo agent actions ----------
-// Sets and changelogs are read as the app; which issues may be named is decided as the chatting
-// user. If the platform refuses asUser() here, no issue is named (counts only).
+// ---------- Rovo agent actions and MCP tools ----------
+// Sets and changelogs are read as the app. Which issues may be named is decided as the caller:
+// asUser() in Rovo chat; inside a Rovo MCP tool call asUser() is refused (NEEDS_AUTHENTICATION_ERR,
+// spike S4), so the app checks the caller's browse permission per issue instead. No caller id → counts only.
+function actionUser(payload, context) {
+  return (
+    (context && context.accountId) ||
+    (context && context.principal && context.principal.accountId) ||
+    (payload && payload.context && payload.context.accountId) ||
+    null
+  );
+}
+
 async function agentContext(payload, context) {
   const cloudId = (payload && payload.context && payload.context.cloudId) || (context && context.cloudId) || null;
-  let user = null;
-  let twg = null;
   try {
-    user = userJira();
+    const user = userJira();
     await user.myself();
-    twg = userTwg();
+    return { cloudId, user, twg: userTwg(), mode: 'user' };
   } catch (e) {
-    if (isAuthError(e)) throw e;
-    user = { issuesByIds: async () => new Map(), getFilter: async () => { throw e; } };
-    twg = null;
+    const accountId = actionUser(payload, context);
+    const app = appJira();
+    const user = {
+      issuesByIds: async (ids) => {
+        if (!accountId) return new Map();
+        const ok = await app.browsableIds(accountId, ids);
+        return new Map([...ok].map((id) => [id, true]));
+      },
+      getFilter: async () => {
+        throw e;
+      }
+    };
+    console.log('why-did-it-move action: asUser unavailable', isAuthError(e) ? '(auth)' : errorText(e), accountId ? 'checking browse permission per issue' : 'no caller id, counts only');
+    return { cloudId, user, twg: null, mode: accountId ? 'app+permissions' : 'app-counts-only' };
   }
-  return { cloudId, user, twg };
 }
 
 async function findMetric(text) {
