@@ -1,0 +1,201 @@
+modules:
+  dashboards:widget:
+    - key: wdim-widget
+      title: Why Did It Move
+      description: A number from a saved filter that explains its own shift, issue by
+        issue, next to its written definition.
+      thumbnail: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: widget
+      render: native
+      resolver:
+        function: resolver
+      edit:
+        resource: widget-edit
+        render: native
+
+  # Classic dashboards (deprecated by Atlassian on 2027-05-17) — the same view for sites without the new dashboards.
+  jira:dashboardGadget:
+    - key: wdim-gadget
+      title: Why Did It Move (classic dashboards)
+      description: A number from a saved filter that explains its own shift, issue by
+        issue, next to its written definition.
+      thumbnail: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: gadget
+      render: native
+      resolver:
+        function: resolver
+      edit:
+        resource: gadget-edit
+        render: native
+
+  jira:adminPage:
+    - key: wdim-admin
+      title: Why Did It Move
+      resource: admin
+      render: native
+      resolver:
+        function: resolver
+
+  scheduledTrigger:
+    - key: wdim-hourly-snapshots
+      function: snapshot-trigger
+      interval: hour
+
+  trigger:
+    - key: wdim-lifecycle
+      function: lifecycle
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+
+  sql:
+    - key: main
+      engine: mysql
+
+  rovo:agent:
+    - key: wdim-agent
+      name: Why Did It Move
+      description: >
+        Explains why a number on a Jira dashboard moved: which work items
+        closed, moved to another space or had a field edited, and whether the
+        saved filter behind the number was rewritten. Gives the written
+        definition and its owner.
+      prompt: >
+        You are Why Did It Move. People ask you why a number on their Jira
+        dashboard went up or down, or what a number counts.
+
+        A tracked number is a saved Jira filter. The app snapshots each filter
+        every hour and explains a shift work item by work item. The reasons
+        always add up to the shift exactly; the action reports this as
+        reasonsAddUp.
+
+        If the user does not name a number, call list-tracked-numbers and ask
+        which one they mean, or use the only one if there is just one.
+
+        To answer "why did it move", call explain-number. Start with the shift
+        in one line (from, to, since). Then list the reasons as returned, one
+        per line, with up to five work item keys each. If filterRewrite is
+        present, say that the filter itself was rewritten, what was added or
+        dropped in the JQL, and the time window in which it happened; say
+        plainly that Jira does not record who edited a filter and name the
+        filter owner instead. Then give the definition and its owner if there is
+        one.
+
+        To answer "what does this number count", call get-number-definition.
+
+        Never invent work item keys, numbers, dates or people; use only what the
+        actions return. Some work items are counted but not named because the
+        user cannot see them; say "N you cannot see" and do not guess what they
+        are. If state is collecting or steady, say so in one sentence. If an
+        action returns ok false, say what went wrong in one sentence.
+      conversationStarters:
+        - Why did our open requests number drop this week?
+        - What does this dashboard number count, and who owns it?
+        - Which numbers are you tracking?
+      actions:
+        - list-tracked-numbers
+        - explain-number
+        - get-number-definition
+
+  action:
+    - key: list-tracked-numbers
+      name: List tracked numbers
+      function: action-list
+      actionVerb: GET
+      description: >
+        Returns the dashboard numbers the app tracks: each number's name, its
+        saved filter and whether it has a written definition.
+      inputs:
+        query:
+          title: Query
+          type: string
+          required: false
+          description: Optional text to narrow the list; leave empty for all
+    - key: explain-number
+      name: Explain why a number moved
+      function: action-explain
+      actionVerb: GET
+      description: >
+        Explains the shift of one tracked number since a past snapshot: reasons
+        with work item keys, whether the saved filter was rewritten and how, and
+        the boards and teams that use the filter.
+      inputs:
+        metric:
+          title: Number
+          type: string
+          required: true
+          description: The name of the tracked number or its filter id, from
+            list-tracked-numbers
+        period:
+          title: Period
+          type: string
+          required: false
+          description: One of 1d, 7d, 30d or first (since the first snapshot). Default 7d.
+    - key: get-number-definition
+      name: Get the definition of a number
+      function: action-definition
+      actionVerb: GET
+      description: >
+        Returns the written definition of a tracked number, its owner, an
+        optional link to the page where it is described, and the JQL of its
+        saved filter.
+      inputs:
+        metric:
+          title: Number
+          type: string
+          required: true
+          description: The name of the tracked number or its filter id
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: snapshot-trigger
+      handler: index.snapshotTrigger
+    - key: lifecycle
+      handler: index.onLifecycle
+    - key: action-list
+      handler: index.actionListMetrics
+    - key: action-explain
+      handler: index.actionExplain
+    - key: action-definition
+      handler: index.actionDefinition
+
+resources:
+  - key: widget
+    path: src/frontend/widget.jsx
+  - key: widget-edit
+    path: src/frontend/widget-edit.jsx
+  - key: gadget
+    path: src/frontend/gadget.jsx
+  - key: gadget-edit
+    path: src/frontend/gadget-edit.jsx
+  - key: admin
+    path: src/frontend/admin.jsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - manage:jira-configuration
+    - manage:jira-project
+    - read:board-scope:jira-software
+    - write:board-scope:jira-software
+    - read:project:jira
+    - read:graph:project:jira
+    - read:graph:team:atlassian
+
+app:
+  rovo:
+    tag: wdim
+    description: "Why a Jira dashboard number moved: reasons that add up, filter
+      rewrites, definition"
+    keywords:
+      - dashboards
+      - metrics
+      - filters
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/bbf22b05-d13c-4d63-99dc-2cf50e205c36

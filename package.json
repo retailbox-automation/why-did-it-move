@@ -1,0 +1,26 @@
+{
+  "name": "why-did-it-move",
+  "version": "0.1.0",
+  "description": "Why Did It Move: every number on a Jira dashboard explains its own shift, issue by issue, next to its written definition. Forge app with a Rovo agent.",
+  "main": "index.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/",
+    "lint": "eslint src/**/*"
+  },
+  "devDependencies": {
+    "eslint": "^8.56.0",
+    "eslint-plugin-react-hooks": "^4.6.0"
+  },
+  "dependencies": {
+    "@forge/api": "8.4.0",
+    "@forge/bridge": "7.2.1",
+    "@forge/dashboards-bridge": "2.0.2",
+    "@forge/hooks": "2.0.2",
+    "@forge/react": "12.4.0",
+    "@forge/resolver": "2.0.2",
+    "@forge/sql": "4.0.12",
+    "react": "^18.2.0"
+  }
+}
