@@ -1,7 +1,7 @@
 // Shared view of one explained number, used by the new-dashboard widget and the classic gadget.
 // Technical layout until the design is picked (images first, rule of the team); data is final.
 import React, { useEffect, useState } from 'react';
-import { Badge, Box, Button, Code, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, Strong } from '@forge/react';
+import { Box, Button, Code, Heading, Icon, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Tag, TagGroup, Text, TextArea, Textfield, User, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
 function when(iso) {
@@ -14,6 +14,37 @@ function signed(n) {
   return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0';
 }
 
+// One icon per kind of reason (layout A: icon · count · words).
+const GLYPH = {
+  closed: ['check-circle', 'color.icon.success'],
+  'moved-out': ['arrow-right-circle', 'color.icon.information'],
+  'moved-in': ['arrow-right-circle', 'color.icon.information'],
+  created: ['add-circle', 'color.icon.information'],
+  reopened: ['refresh', 'color.icon.warning'],
+  field: ['edit', 'color.icon.subtle'],
+  window: ['recent', 'color.icon.subtle'],
+  gone: ['trash', 'color.icon.subtle'],
+  hidden: ['lock', 'color.icon.subtle'],
+  other: ['question-circle', 'color.icon.subtle'],
+  filter: ['filter', 'color.icon.warning']
+};
+
+const rule = xcss({ borderTopWidth: 'border.width', borderTopStyle: 'solid', borderTopColor: 'color.border', paddingTop: 'space.100' });
+const rewriteBox = xcss({ backgroundColor: 'color.background.warning', borderRadius: 'border.radius', padding: 'space.100' });
+
+function ReasonRow({ glyph, text, children }) {
+  const [g, c] = GLYPH[glyph] || GLYPH.other;
+  return (
+    <Stack space="space.050">
+      <Inline space="space.100" alignBlock="center">
+        <Icon glyph={g} color={c} label="" size="small" />
+        <Text>{text}</Text>
+      </Inline>
+      {children}
+    </Stack>
+  );
+}
+
 function IssueLinks({ items }) {
   const shown = items.filter((i) => !i.hidden && i.key).slice(0, 6);
   const more = items.length - shown.length;
@@ -21,7 +52,7 @@ function IssueLinks({ items }) {
   return (
     <Inline space="space.075" shouldWrap>
       {shown.map((i) => (
-        <Link key={i.id} href={`/browse/${i.key}`}>{i.detail && i.detail.includes('→') && i.baselineKey && i.baselineKey !== i.key ? `${i.baselineKey} → ${i.key}` : i.key}</Link>
+        <Link key={i.id} href={`/browse/${i.key}`}>{i.baselineKey && i.baselineKey !== i.key ? `${i.baselineKey} → ${i.key}` : i.key}</Link>
       ))}
       {more > 0 ? <Text size="small">and {more} more</Text> : null}
     </Inline>
@@ -32,6 +63,7 @@ export function Explanation({ filterId, baseline }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
@@ -68,76 +100,90 @@ export function Explanation({ filterId, baseline }) {
 
   const x = data.explanation;
   const d = x && x.definition;
+  const parts = x ? [...x.groups.map((g) => g.sign * g.count), ...(d && d.rewritten ? [d.net] : [])] : [];
   return (
     <Stack space="space.150">
       <Inline spread="space-between" alignBlock="center">
-        <Heading size="small">{data.name}</Heading>
-        {data.sample ? <Lozenge appearance="new">sample</Lozenge> : null}
+        <Text weight="medium">{data.name}</Text>
+        {data.sample ? <Lozenge appearance="new">sample data</Lozenge> : null}
       </Inline>
 
       {x ? (
-        <Inline space="space.150" alignBlock="baseline">
-          <Heading size="xlarge">{String(x.to)}</Heading>
-          <Text>{x.from} → {x.to}</Text>
-          <Badge appearance={x.delta < 0 ? 'removed' : x.delta > 0 ? 'added' : 'default'}>{signed(x.delta)}</Badge>
-          <Text size="small">since {when(x.since)}</Text>
+        <Inline spread="space-between" alignBlock="center" shouldWrap>
+          <Inline space="space.150" alignBlock="baseline" shouldWrap>
+            <Heading size="xlarge">{`${x.from} → ${x.to}`}</Heading>
+            <Text color="color.text.subtle">since {when(x.since)}</Text>
+          </Inline>
+          <Button appearance={open ? 'primary' : 'default'} onClick={() => setOpen(!open)}>Why?</Button>
         </Inline>
       ) : (
-        <Inline space="space.150" alignBlock="baseline">
+        <Stack space="space.050">
           <Heading size="xlarge">{String(data.count)}</Heading>
-          <Text size="small">
-            {data.state === 'steady' ? `Did not move since ${when(data.steadySince)}` : `History starts ${when(data.historySince)} — the next snapshot will show what moves`}
+          <Text color="color.text.subtle">
+            {data.state === 'steady' ? `Did not move since ${when(data.steadySince)}` : `History starts ${when(data.historySince)}; the next snapshot will show what moves`}
           </Text>
-        </Inline>
+        </Stack>
       )}
 
       {x ? (
         <Stack space="space.100">
-          <Text><Strong>Why?</Strong></Text>
           {x.groups.map((g) => (
-            <Stack key={`${g.reason}${g.project || ''}${g.field || ''}${g.sign}`} space="space.050">
-              <Text>{g.text}</Text>
-              <IssueLinks items={g.items} />
-            </Stack>
+            <ReasonRow key={`${g.reason}${g.project || ''}${g.field || ''}${g.sign}`} glyph={g.reason} text={g.text}>
+              {open ? <IssueLinks items={g.items} /> : null}
+            </ReasonRow>
           ))}
           {d && d.rewritten ? (
-            <SectionMessage appearance="warning" title={d.text}>
-              <Stack space="space.075">
-                {d.window ? <Text size="small">Between {when(d.window.after)} and {when(d.window.before)}. Jira does not record who edits a filter; the filter owner is {data.filter.ownerName || 'unknown'}.</Text> : null}
-                {d.clausesAdded.map((c) => <Text key={`a${c}`} size="small">added: <Code>{c}</Code></Text>)}
-                {d.clausesRemoved.map((c) => <Text key={`r${c}`} size="small">dropped: <Code>{c}</Code></Text>)}
-                {d.unmeasured ? <Text size="small">The old JQL no longer runs ({d.oldJqlError}); its effect could not be measured.</Text> : <IssueLinks items={[...d.removed, ...d.added]} />}
-              </Stack>
-            </SectionMessage>
+            <Box xcss={rewriteBox}>
+              <ReasonRow glyph="filter" text={d.text}>
+                {open ? (
+                  <Stack space="space.075">
+                    {d.window ? <Text size="small">Between {when(d.window.after)} and {when(d.window.before)}. Jira does not record who edits a filter; the filter owner is {data.filter.ownerName || 'unknown'}.</Text> : null}
+                    {d.clausesAdded.map((c) => <Text key={`a${c}`} size="small">JQL added: <Code>{c}</Code></Text>)}
+                    {d.clausesRemoved.map((c) => <Text key={`r${c}`} size="small">JQL dropped: <Code>{c}</Code></Text>)}
+                    {d.unmeasured ? <Text size="small">The old JQL no longer runs ({d.oldJqlError}); its effect could not be measured.</Text> : <IssueLinks items={[...d.removed, ...d.added]} />}
+                  </Stack>
+                ) : null}
+              </ReasonRow>
+            </Box>
           ) : null}
-          <Text size="small">
-            {x.check.ok ? 'Reasons add up: ' : 'Reasons do NOT add up: '}
-            {[...x.groups.map((g) => signed(g.sign * g.count)), ...(d && d.rewritten ? [signed(d.net)] : [])].join(' ')} = {signed(x.check.sum)}
-            {x.check.ok ? '' : ` (shift ${signed(x.delta)})`}
-          </Text>
+          <Box xcss={rule}>
+            <Inline space="space.100" alignBlock="center" shouldWrap>
+              <Heading size="small">{`${parts.map(signed).join(' ')} = ${signed(x.check.sum)}`}</Heading>
+              {x.check.ok ? <Icon glyph="check-circle" color="color.icon.success" label="adds up" size="small" /> : <Icon glyph="warning" color="color.icon.danger" label="does not add up" size="small" />}
+              <Text color="color.text.subtle">{x.check.ok ? `Reasons add up: ${x.from} → ${x.to}` : `Reasons do NOT add up (shift ${signed(x.delta)})`}</Text>
+            </Inline>
+          </Box>
         </Stack>
       ) : null}
 
-      <Box>
-        <Stack space="space.050">
-          <Text><Strong>Definition</Strong>{data.definition.ownerName ? ` · owner ${data.definition.ownerName}` : ''}</Text>
-          <Text>{data.definition.text || 'No written definition yet — add one in the widget settings.'}</Text>
-          {data.definition.link ? <Link href={data.definition.link} openNewTab>Where it is described</Link> : null}
-          <Text size="small">Filter “{data.filter.name}” · owner {data.filter.ownerName || 'unknown'}</Text>
-        </Stack>
-      </Box>
-
-      {data.boards && data.boards.list.length ? (
-        <Text size="small">
-          Used by {data.boards.list.map((b) => b.name).join(', ')}
-          {data.teams && data.teams.list.length ? ` · teams: ${data.teams.list.map((t) => t.name).join(', ')}` : data.teams && data.teams.state === 'empty' ? ' · no team linked in Teamwork Graph' : ''}
-        </Text>
+      {open || !x ? (
+        <Box xcss={rule}>
+          <Stack space="space.100">
+            <Inline space="space.100" alignBlock="center" shouldWrap>
+              <Text weight="bold">Definition · owner</Text>
+              {data.definition.ownerId ? <User accountId={data.definition.ownerId} /> : <Text>{data.definition.ownerName || 'no owner yet'}</Text>}
+            </Inline>
+            <Text>{data.definition.text || 'No written definition yet; add one in the widget settings.'}</Text>
+            {data.definition.link ? <Link href={data.definition.link} openNewTab>Where it is described</Link> : null}
+            <Text size="small" color="color.text.subtle">Filter “{data.filter.name}” · owner {data.filter.ownerName || 'unknown'}</Text>
+            {data.boards && data.boards.list.length ? (
+              <Inline space="space.100" alignBlock="center" shouldWrap>
+                <Text size="small">On this filter: {data.boards.list.length} {data.boards.list.length === 1 ? 'board' : 'boards'}</Text>
+                <TagGroup>
+                  {data.boards.list.map((b) => {
+                    const t = data.teams && data.teams.list.find((tm) => tm.board === b.name);
+                    return <Tag key={b.id} text={t ? `${b.name} · ${t.name}` : b.name} />;
+                  })}
+                </TagGroup>
+              </Inline>
+            ) : null}
+            <Inline space="space.100" alignBlock="center">
+              <Button appearance="subtle" isDisabled={busy} onClick={snapshotNow}>{busy ? 'Taking a snapshot…' : 'Snapshot now'}</Button>
+              <Text size="small" color="color.text.subtle">Hourly snapshots since {when(data.historySince)}{data.truncated ? ' · only the first 5,000 work items are tracked' : ''}</Text>
+            </Inline>
+          </Stack>
+        </Box>
       ) : null}
-
-      <Inline space="space.100" alignBlock="center">
-        <Button appearance="subtle" isDisabled={busy} onClick={snapshotNow}>{busy ? 'Taking a snapshot…' : 'Snapshot now'}</Button>
-        <Text size="small">Snapshots every hour since {when(data.historySince)}{data.truncated ? ' · only the first 5,000 work items are tracked' : ''}</Text>
-      </Inline>
     </Stack>
   );
 }
