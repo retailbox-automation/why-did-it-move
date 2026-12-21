@@ -159,18 +159,21 @@ export async function stepIssues({ jira }) {
 }
 
 // Step 3: the saved filter, the number's written definition, a board on the filter.
-export async function stepFilter({ jira, store, accountId, ownerName, now = new Date().toISOString() }) {
+export async function stepFilter({ jira, store, accountId, now = new Date().toISOString() }) {
   await assertOurs(jira, VOL.key);
   let mark = await getMark(jira);
   let filterId = mark.filterId ? String(mark.filterId) : null;
+  let filterOwnerId = null;
   if (!filterId) {
     const vol = await jira.getProject(VOL.key);
     const filter = await jira.createFilter({ name: FILTER_NAME, description: MARKER_TEXT, jql: OLD_JQL, sharePermissions: [{ type: 'project', project: { id: String(vol.id) } }] });
     filterId = String(filter.id);
+    // Created as the current user. On a marker-only retry, wait for refresh instead of guessing.
+    filterOwnerId = filter.owner?.accountId || accountId;
     mark = await setMark(jira, { filterId });
   }
   if (!(await store.getMetric(filterId))) {
-    await store.saveMetric({ filterId, name: METRIC_NAME, jql: OLD_JQL, filterName: FILTER_NAME, filterOwner: ownerName, definition: DEFINITION, definitionOwnerId: accountId, definitionOwnerName: ownerName, sample: true }, now);
+    await store.saveMetric({ filterId, name: METRIC_NAME, jql: OLD_JQL, filterName: FILTER_NAME, filterOwnerId, definition: DEFINITION, definitionOwnerId: accountId, sample: true }, now);
   }
   let board = mark.boardId ? { id: mark.boardId } : null;
   if (!board) {

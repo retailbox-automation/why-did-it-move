@@ -1,7 +1,7 @@
 // Shared view of one explained number, used by the new-dashboard widget and the classic gadget.
 // Technical layout until the design is picked (images first, rule of the team); data is final.
 import React, { useEffect, useState } from 'react';
-import { Box, Button, Code, Heading, Icon, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Tag, TagGroup, Text, TextArea, Textfield, User, xcss } from '@forge/react';
+import { Box, Button, Code, Heading, Icon, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Tag, TagGroup, Text, TextArea, Textfield, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
 function when(iso) {
@@ -161,7 +161,7 @@ export function Explanation({ filterId, baseline }) {
           <Stack space="space.100">
             <Inline space="space.100" alignBlock="center" shouldWrap>
               <Text weight="bold">Definition · owner</Text>
-              {data.definition.ownerId ? <User accountId={data.definition.ownerId} /> : <Text>{data.definition.ownerName || 'no owner yet'}</Text>}
+              <Text>{data.definition.ownerName || (data.definition.hasOwner ? 'Owner unavailable' : 'No owner yet')}</Text>
             </Inline>
             <Text>{data.definition.text || 'No written definition yet; add one in the widget settings.'}</Text>
             {data.definition.link ? <Link href={data.definition.link} openNewTab>Where it is described</Link> : null}
@@ -193,35 +193,12 @@ export function Explanation({ filterId, baseline }) {
 export function SettingsForm({ config, onConfig }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState([]);
-  const [definition, setDefinition] = useState('');
-  const [name, setName] = useState('');
-  const [link, setLink] = useState('');
-  const [owner, setOwner] = useState(null);
-  const [saved, setSaved] = useState(null);
   const filterId = config && config.filterId;
   const baseline = (config && config.baseline) || '7d';
 
   useEffect(() => {
     invoke('searchFilters', { query }).then((r) => setFilters(r.ok ? r.filters : []));
   }, [query]);
-
-  useEffect(() => {
-    if (!filterId) return;
-    invoke('getDefinition', { filterId }).then((r) => {
-      const m = r.ok ? r.metric : null;
-      setDefinition((m && m.definition) || '');
-      setName((m && m.name) || '');
-      setLink((m && m.definitionLink) || '');
-      setOwner((m && m.definitionOwnerName) || null);
-    });
-  }, [filterId]);
-
-  async function saveDefinition() {
-    setSaved('Saving…');
-    const r = await invoke('saveDefinition', { filterId, name, definition, link });
-    setSaved(r.ok ? 'Definition saved; you are its owner.' : r.error);
-    if (r.ok) setOwner(r.metric.definitionOwnerName);
-  }
 
   const options = filters.map((f) => ({ label: `${f.name}${f.ownerName ? ` · ${f.ownerName}` : ''}${f.tracked ? ' · tracked' : ''}`, value: f.id }));
   const current = options.find((o) => o.value === filterId) || (filterId ? { label: `Filter ${filterId}`, value: filterId } : null);
@@ -236,20 +213,52 @@ export function SettingsForm({ config, onConfig }) {
         <Label labelFor="wdim-period">Explain the shift over</Label>
         <Select inputId="wdim-period" options={PERIODS} value={PERIODS.find((p) => p.value === baseline)} onChange={(o) => onConfig({ filterId, baseline: o.value })} />
       </Stack>
-      {filterId ? (
-        <Stack space="space.050">
-          <Label labelFor="wdim-name">Name of the number</Label>
-          <Textfield id="wdim-name" value={name} onChange={(e) => setName(e.target.value)} />
-          <Label labelFor="wdim-definition">What it counts, in plain words</Label>
-          <TextArea id="wdim-definition" value={definition} onChange={(e) => setDefinition(e.target.value)} />
-          <Label labelFor="wdim-link">Link to the page that describes it (optional)</Label>
-          <Textfield id="wdim-link" value={link} onChange={(e) => setLink(e.target.value)} />
-          <Inline space="space.100" alignBlock="center">
-            <Button onClick={saveDefinition}>Save definition</Button>
-            <Text size="small">{saved || (owner ? `Owner: ${owner}` : 'No owner yet')}</Text>
-          </Inline>
-        </Stack>
-      ) : null}
+      {filterId ? <DefinitionEditor key={filterId} filterId={filterId} /> : null}
+    </Stack>
+  );
+}
+
+// Keyed by filter: late load/save responses can only update the discarded editor.
+function DefinitionEditor({ filterId }) {
+  const [definition, setDefinition] = useState('');
+  const [name, setName] = useState('');
+  const [link, setLink] = useState('');
+  const [owner, setOwner] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    invoke('getDefinition', { filterId }).then((r) => {
+      if (!r.ok) return setFailed(true);
+      const m = r.metric;
+      setDefinition((m && m.definition) || '');
+      setName((m && m.name) || '');
+      setLink((m && m.definitionLink) || '');
+      setOwner(m?.definitionOwnerName || (m?.hasOwner ? 'unavailable' : null));
+      setLoaded(true);
+    }).catch(() => setFailed(true));
+  }, [filterId]);
+
+  async function saveDefinition() {
+    setSaved('Saving…');
+    const r = await invoke('saveDefinition', { filterId, name, definition, link });
+    setSaved(r.ok ? 'Definition saved; you are its owner.' : r.error);
+    if (r.ok) setOwner(r.metric.definitionOwnerName);
+  }
+
+  if (!loaded) return <Text>{failed ? 'Could not load this definition.' : 'Loading definition…'}</Text>;
+  return (
+    <Stack space="space.050">
+      <Label labelFor="wdim-name">Name of the number</Label>
+      <Textfield id="wdim-name" value={name} onChange={(e) => setName(e.target.value)} />
+      <Label labelFor="wdim-definition">What it counts, in plain words</Label>
+      <TextArea id="wdim-definition" value={definition} onChange={(e) => setDefinition(e.target.value)} />
+      <Label labelFor="wdim-link">Link to the page that describes it (optional)</Label>
+      <Textfield id="wdim-link" value={link} onChange={(e) => setLink(e.target.value)} />
+      <Inline space="space.100" alignBlock="center">
+        <Button onClick={saveDefinition}>Save definition</Button>
+        <Text size="small">{saved || (owner ? `Owner: ${owner}` : 'No owner yet')}</Text>
+      </Inline>
     </Stack>
   );
 }

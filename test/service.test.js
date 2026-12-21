@@ -156,8 +156,8 @@ test('sql store: parameterised queries and the run logic over a fake driver', as
           const qq = q.replace(/\s+/g, ' ').trim();
           if (qq.startsWith('SELECT * FROM wdim_metric WHERE filter_id = ?')) return { rows: tables.wdim_metric.filter((r) => r.filter_id === params[0]) };
           if (qq.startsWith('INSERT INTO wdim_metric')) {
-            const [filter_id, name, jql, filter_name, filter_owner, definition, oid, oname, link, sample, created_at, updated_at] = params;
-            tables.wdim_metric.push({ filter_id, name, jql, filter_name, filter_owner, definition, definition_owner_id: oid, definition_owner_name: oname, definition_link: link, sample, created_at, updated_at });
+            const [filter_id, name, jql, filter_name, filter_owner_id, definition, oid, link, sample, created_at, updated_at] = params;
+            tables.wdim_metric.push({ filter_id, name, jql, filter_name, filter_owner_id, definition, definition_owner_id: oid, definition_link: link, sample, created_at, updated_at });
             return { rows: { affectedRows: 1 } };
           }
           if (qq.startsWith('SELECT * FROM wdim_snapshot WHERE filter_id = ? ORDER BY taken_at DESC')) {

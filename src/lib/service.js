@@ -25,6 +25,24 @@ export function isAuthError(e) {
   return Boolean(e && (e.name === 'NEEDS_AUTHENTICATION_ERR' || e.name === 'NeedsAuthenticationError' || /NEEDS_AUTHENTICATION_ERR/.test(String(e.message || ''))));
 }
 
+// One lookup per distinct owner per request. Never retry with app credentials.
+export function viewerNames(user) {
+  const names = new Map();
+  async function lookup(id) {
+    try {
+      const name = await user.userName(id);
+      return typeof name === 'string' && name !== id ? name.trim() || null : null;
+    } catch {
+      return null;
+    }
+  }
+  return (id) => {
+    if (!id || !user?.userName) return null;
+    if (!names.has(id)) names.set(id, lookup(id));
+    return names.get(id);
+  };
+}
+
 // Read the filter (as the app first; private filters only as the viewer) and keep the metric's
 // copy of the JQL current. Returns { filter, metric, readAs }.
 export async function refreshDefinition({ app, user = null, store, filterId, now }) {
@@ -39,9 +57,9 @@ export async function refreshDefinition({ app, user = null, store, filterId, now
   }
   let metric = await store.getMetric(filterId);
   if (!metric) {
-    metric = await store.saveMetric({ filterId, name: filter.name, jql: filter.jql, filterName: filter.name, filterOwner: filter.ownerName }, now);
-  } else if (metric.jql !== filter.jql || metric.filterName !== filter.name || metric.filterOwner !== filter.ownerName) {
-    metric = await store.saveMetric({ filterId, jql: filter.jql, filterName: filter.name, filterOwner: filter.ownerName }, now);
+    metric = await store.saveMetric({ filterId, name: filter.name, jql: filter.jql, filterName: filter.name, filterOwnerId: filter.ownerId || null }, now);
+  } else if (metric.jql !== filter.jql || metric.filterName !== filter.name || metric.filterOwnerId !== (filter.ownerId || null)) {
+    metric = await store.saveMetric({ filterId, jql: filter.jql, filterName: filter.name, filterOwnerId: filter.ownerId || null }, now);
   }
   return { filter, metric, readAs };
 }
@@ -97,11 +115,13 @@ export async function explainMetric({ app, user = null, twg = null, cloudId = nu
     base = await store.earliestSnapshot(filterId);
     shortHistory = Boolean(wanted);
   }
+  const nameFor = viewerNames(user);
+  const [definitionOwner, filterOwner] = await Promise.all([nameFor(metric.definitionOwnerId), nameFor(filter.ownerId)]);
   const head = {
     filterId: String(filterId),
     name: metric.name,
-    definition: { text: metric.definition || '', ownerName: metric.definitionOwnerName, ownerId: metric.definitionOwnerId, link: metric.definitionLink },
-    filter: { name: filter.name, ownerName: filter.ownerName, jql: filter.jql, viewUrl: filter.viewUrl, readAs },
+    definition: { text: metric.definition || '', ownerName: definitionOwner, hasOwner: Boolean(metric.definitionOwnerId), link: metric.definitionLink },
+    filter: { name: filter.name, ownerName: filterOwner, jql: filter.jql, viewUrl: filter.viewUrl, readAs },
     count: current.count,
     truncated,
     baseline,

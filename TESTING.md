@@ -49,6 +49,12 @@ week happen in a minute:
 3. Call `explain-number` with `{"metric": "Open volunteer requests"}`: the same 42 → 37 with reasons, work item keys,
    the filter rewrite and the definition. Work items the signed-in user cannot browse are counted, never named.
 
+When Jira does not allow a viewer lookup, expect null owner fields in tool results, not account IDs.
+Check that all three tools still return the number or definition. In the widget and settings, a known
+owner whose name is unavailable should not appear as an unowned definition. Reopen as an authorized
+viewer to see the current Jira name. On an upgraded site, verify both legacy columns (`filter_owner`,
+`definition_owner_name`) are null after initialization and the existing history remains available.
+
 ## 6. Your own numbers
 Add the widget with any saved filter you can see. The app takes a snapshot when the widget is first shown
 and every hour after that; the explanation appears from the second snapshot on (**Snapshot now** takes one

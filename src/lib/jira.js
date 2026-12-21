@@ -69,7 +69,6 @@ export function makeJira(request, route) {
         jql: f.jql || '',
         description: f.description || '',
         ownerId: f.owner ? f.owner.accountId : null,
-        ownerName: f.owner ? f.owner.displayName : null,
         viewUrl: f.viewUrl || null
       };
     },

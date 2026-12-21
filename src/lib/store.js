@@ -36,7 +36,8 @@ export const MIGRATIONS = [
       source VARCHAR(16) NOT NULL,
       INDEX wdim_snapshot_filter_time (filter_id, taken_at)
     )`
-  ]
+  ],
+  ['v003_filter_owner_id', 'ALTER TABLE wdim_metric ADD COLUMN IF NOT EXISTS filter_owner_id VARCHAR(128)']
 ];
 
 export function fingerprint(jql, items) {
@@ -76,10 +77,9 @@ function metricRow(r) {
     name: r.name,
     jql: r.jql,
     filterName: r.filter_name,
-    filterOwner: r.filter_owner,
+    filterOwnerId: r.filter_owner_id || null,
     definition: r.definition || '',
     definitionOwnerId: r.definition_owner_id || null,
-    definitionOwnerName: r.definition_owner_name || null,
     definitionLink: r.definition_link || null,
     sample: Boolean(Number(r.sample)),
     createdAt: fromSqlTime(r.created_at),
@@ -111,6 +111,12 @@ export function makeSqlStore(sql) {
   }
 
   return {
+    // DML belongs outside Forge's DDL runner. Safe to retry after an interrupted upgrade.
+    async clearLegacyOwnerNames() {
+      await run(`UPDATE wdim_metric SET filter_owner = NULL, definition_owner_name = NULL
+                 WHERE filter_owner IS NOT NULL OR definition_owner_name IS NOT NULL`);
+    },
+
     async getMetric(filterId) {
       const rows = await run('SELECT * FROM wdim_metric WHERE filter_id = ?', String(filterId));
       return metricRow(rows[0]);
@@ -124,19 +130,20 @@ export function makeSqlStore(sql) {
     async saveMetric(m, now = new Date().toISOString()) {
       const existing = await this.getMetric(m.filterId);
       if (existing) {
-        await run(
-          `UPDATE wdim_metric SET name = ?, jql = ?, filter_name = ?, filter_owner = ?, definition = ?, definition_owner_id = ?,
-           definition_owner_name = ?, definition_link = ?, sample = ?, updated_at = ? WHERE filter_id = ?`,
-          m.name ?? existing.name, m.jql ?? existing.jql, m.filterName ?? existing.filterName, m.filterOwner ?? existing.filterOwner,
-          m.definition ?? existing.definition, m.definitionOwnerId ?? existing.definitionOwnerId, m.definitionOwnerName ?? existing.definitionOwnerName,
-          m.definitionLink ?? existing.definitionLink, (m.sample ?? existing.sample) ? 1 : 0, toSqlTime(now), String(m.filterId)
-        );
+        // Only write supplied fields. A refresh can race a definition edit and vice versa.
+        const columns = { name: 'name', jql: 'jql', filterName: 'filter_name', filterOwnerId: 'filter_owner_id',
+          definition: 'definition', definitionOwnerId: 'definition_owner_id', definitionLink: 'definition_link', sample: 'sample' };
+        const fields = Object.keys(columns).filter(key => m[key] !== undefined);
+        const assignments = fields.map(key => `${columns[key]} = ?`).concat('updated_at = ?');
+        const values = fields.map(key => key === 'sample' ? Number(Boolean(m[key])) : m[key]);
+        await run(`UPDATE wdim_metric SET ${assignments.join(', ')} WHERE filter_id = ?`,
+          ...values, toSqlTime(now), String(m.filterId));
       } else {
         await run(
-          `INSERT INTO wdim_metric (filter_id, name, jql, filter_name, filter_owner, definition, definition_owner_id, definition_owner_name,
-           definition_link, sample, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          String(m.filterId), m.name || m.filterName || `Filter ${m.filterId}`, m.jql || null, m.filterName || null, m.filterOwner || null,
-          m.definition || '', m.definitionOwnerId || null, m.definitionOwnerName || null, m.definitionLink || null, m.sample ? 1 : 0, toSqlTime(now), toSqlTime(now)
+          `INSERT INTO wdim_metric (filter_id, name, jql, filter_name, filter_owner_id, definition, definition_owner_id,
+           definition_link, sample, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          String(m.filterId), m.name || m.filterName || `Filter ${m.filterId}`, m.jql || null, m.filterName || null, m.filterOwnerId || null,
+          m.definition || '', m.definitionOwnerId || null, m.definitionLink || null, m.sample ? 1 : 0, toSqlTime(now), toSqlTime(now)
         );
       }
       return this.getMetric(m.filterId);
@@ -205,8 +212,8 @@ export function makeMemoryStore() {
       const id = String(m.filterId);
       const prev = metrics.get(id);
       const next = prev
-        ? { ...prev, ...Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)), filterId: id, updatedAt: now }
-        : { filterId: id, name: m.name || m.filterName || `Filter ${id}`, jql: m.jql || null, filterName: m.filterName || null, filterOwner: m.filterOwner || null, definition: m.definition || '', definitionOwnerId: m.definitionOwnerId || null, definitionOwnerName: m.definitionOwnerName || null, definitionLink: m.definitionLink || null, sample: Boolean(m.sample), createdAt: now, updatedAt: now };
+        ? { ...prev, ...Object.fromEntries(Object.entries(m).filter(([key, v]) => Object.hasOwn(prev, key) && v !== undefined)), filterId: id, updatedAt: now }
+        : { filterId: id, name: m.name || m.filterName || `Filter ${id}`, jql: m.jql || null, filterName: m.filterName || null, filterOwnerId: m.filterOwnerId || null, definition: m.definition || '', definitionOwnerId: m.definitionOwnerId || null, definitionLink: m.definitionLink || null, sample: Boolean(m.sample), createdAt: now, updatedAt: now };
       metrics.set(id, next);
       return { ...next };
     },

@@ -6,7 +6,7 @@ import sql, { migrationRunner } from '@forge/sql';
 import { makeJira } from './lib/jira.js';
 import { makeSqlStore, MIGRATIONS } from './lib/store.js';
 import { makeTwg } from './lib/twg.js';
-import { explainMetric, snapshotAll, takeSnapshot, refreshDefinition, forAgent, isAuthError, BASELINES } from './lib/service.js';
+import { viewerNames, explainMetric, snapshotAll, takeSnapshot, refreshDefinition, forAgent, isAuthError, BASELINES } from './lib/service.js';
 import { stepProjects, stepIssues, stepFilter, sampleBaseline, stepClose, stepMove, stepAddAndRewrite, sampleAfter, removeSample, sampleStatus, SampleError } from './lib/sample.js';
 
 const store = makeSqlStore(sql);
@@ -36,6 +36,7 @@ async function runMigrations() {
   let runner = migrationRunner;
   for (const [name, ddl] of MIGRATIONS) runner = runner.enqueue(name, ddl);
   const done = await runner.run();
+  await store.clearLegacyOwnerNames();
   console.log('why-did-it-move: migrations', JSON.stringify(done));
   return done;
 }
@@ -123,13 +124,57 @@ resolver.define('searchFilters', async ({ payload }) => {
   }
 });
 
+// asUser can be unavailable in an MCP invocation, even before the first request.
+function currentViewerNames() {
+  try {
+    return viewerNames(userJira());
+  } catch {
+    return viewerNames(null);
+  }
+}
+
+// Optional enrichment shares a single deadline. Slow calls retain their worker slot;
+// once the budget expires we stop scheduling and return only completed results.
+async function listOwnerNames(metrics) {
+  const nameFor = currentViewerNames();
+  const ids = [...new Set(metrics.map(m => m.definitionOwnerId).filter(Boolean))];
+  const names = new Map();
+  let timer, stopped = false;
+  const budgetMs = 1200;
+  const deadline = Date.now() + budgetMs;
+  async function worker() {
+    while (!stopped && ids.length && Date.now() < deadline) {
+      const id = ids.pop();
+      const name = await nameFor(id);
+      if (!stopped) names.set(id, name);
+    }
+  }
+  try {
+    await Promise.race([
+      Promise.all(Array.from({ length: Math.min(4, ids.length) }, worker)),
+      new Promise(resolve => { timer = setTimeout(resolve, budgetMs); })
+    ]);
+  } finally {
+    stopped = true;
+    clearTimeout(timer);
+  }
+  return id => names.get(id) || null;
+}
+
+async function displayMetric(metric) {
+  if (!metric) return null;
+  const { name, definition, definitionLink, definitionOwnerId } = metric;
+  return { name, definition, definitionLink, hasOwner: Boolean(definitionOwnerId),
+    definitionOwnerName: await currentViewerNames()(definitionOwnerId) };
+}
+
 resolver.define('getDefinition', async ({ payload }) => {
   const filterId = filterIdOf(payload);
   if (!filterId) return { ok: false, error: 'No filter.' };
   try {
     await ensureSchema();
     const m = await store.getMetric(filterId);
-    return { ok: true, metric: m };
+    return { ok: true, metric: await displayMetric(m) };
   } catch (e) {
     if (isAuthError(e)) throw e;
     return { ok: false, error: errorText(e) };
@@ -144,22 +189,14 @@ resolver.define('saveDefinition', async ({ payload, context }) => {
     await ensureSchema();
     const user = userJira();
     await refreshDefinition({ app: appJira(), user, store, filterId });
-    let ownerName = null;
-    try {
-      ownerName = (await user.myself()).displayName;
-    } catch (e) {
-    if (isAuthError(e)) throw e;
-      ownerName = null;
-    }
     const m = await store.saveMetric({
       filterId,
       name: String(payload.name || '').trim().slice(0, 255) || undefined,
       definition: String(payload.definition || '').slice(0, 4000),
       definitionLink: String(payload.link || '').trim().slice(0, 1000) || null,
-      definitionOwnerId: context.accountId,
-      definitionOwnerName: ownerName
+      definitionOwnerId: context.accountId
     });
-    return { ok: true, metric: m };
+    return { ok: true, metric: await displayMetric(m) };
   } catch (e) {
     if (isAuthError(e)) throw e;
     return { ok: false, error: errorText(e) };
@@ -192,7 +229,8 @@ resolver.define('adminStatus', async ({ context }) => {
     await ensureSchema();
     const status = await sampleStatus({ jira: userJira(), store });
     const metrics = await store.listMetrics();
-    return { ok: true, status, metrics: metrics.map((m) => ({ filterId: m.filterId, name: m.name, sample: m.sample, owner: m.definitionOwnerName })) };
+    const nameFor = await listOwnerNames(metrics);
+    return { ok: true, status, metrics: metrics.map((m) => ({ filterId: m.filterId, name: m.name, sample: m.sample, owner: nameFor(m.definitionOwnerId) })) };
   } catch (e) {
     if (isAuthError(e)) throw e;
     return { ok: false, error: errorText(e) };
@@ -210,7 +248,7 @@ resolver.define('sampleStep', async ({ payload, context }) => {
     const me = ['projects', 'filter'].includes(step) ? await jira.myself() : null;
     if (step === 'projects') r = await stepProjects({ jira, accountId: me.accountId });
     else if (step === 'issues') r = await stepIssues({ jira });
-    else if (step === 'filter') r = await stepFilter({ jira, store, accountId: me.accountId, ownerName: me.displayName });
+    else if (step === 'filter') r = await stepFilter({ jira, store, accountId: me.accountId });
     else if (step === 'baseline') r = await sampleBaseline({ jira, store });
     else if (step === 'close') r = await stepClose({ jira, store });
     else if (step === 'move') r = await stepMove({ jira });
@@ -280,7 +318,8 @@ export async function actionListMetrics() {
   try {
     await ensureSchema();
     const metrics = await store.listMetrics();
-    return { ok: true, metrics: metrics.map((m) => ({ metric: m.name, filterId: m.filterId, filter: m.filterName, definitionOwner: m.definitionOwnerName || null, hasDefinition: Boolean(m.definition) })) };
+    const nameFor = await listOwnerNames(metrics);
+    return { ok: true, metrics: metrics.map((m) => ({ metric: m.name, filterId: m.filterId, filter: m.filterName, definitionOwner: nameFor(m.definitionOwnerId), hasDefinition: Boolean(m.definition) })) };
   } catch (e) {
     if (isAuthError(e)) throw e;
     return { ok: false, error: errorText(e) };
@@ -309,7 +348,7 @@ export async function actionDefinition(payload) {
     await ensureSchema();
     const { metrics, match } = await findMetric(payload && payload.metric);
     if (!match) return { ok: false, error: `No tracked number matches. Tracked: ${metrics.map((m) => m.name).join(', ') || 'none yet'}.` };
-    return { ok: true, metric: match.name, definition: match.definition || null, owner: match.definitionOwnerName || null, link: match.definitionLink || null, filter: match.filterName, jql: match.jql };
+    return { ok: true, metric: match.name, definition: match.definition || null, owner: await currentViewerNames()(match.definitionOwnerId), link: match.definitionLink || null, filter: match.filterName, jql: match.jql };
   } catch (e) {
     if (isAuthError(e)) throw e;
     return { ok: false, error: errorText(e) };

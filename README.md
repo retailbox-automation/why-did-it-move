@@ -51,7 +51,13 @@ The app only ever writes to projects with the sample keys that carry its own pro
 with the same key that the app did not create is never touched. Every step can be repeated after a
 timeout without doing its work twice. See [TESTING.md](TESTING.md).
 
+## Owner privacy
+Forge SQL stores owner account IDs, not copies of profile names. Widget, admin and Rovo views request
+names with the viewer's Jira permissions. MCP tools still return results without names when no viewer
+lookup is possible. See [PRIVACY.md](PRIVACY.md) for upgrade behavior.
+
 ## Development
+Use Node.js 24 or newer for the local tests (built-in SQLite and module hooks).
 ```bash
 npm install
 npm test                      # node --test: the explanation core, the store, the example story on an in-memory Jira
