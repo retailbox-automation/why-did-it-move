@@ -43,8 +43,8 @@ work getting done. Why Did It Move keeps the history and does the arithmetic.
 No Forge LLM, no Forge Containers, no external egress: the app is eligible for **Runs on Atlassian**.
 
 ## The example story
-A judge's site has no history. **Settings → Apps → Why Did It Move → Load the example story** makes a real
-week happen in a minute, through the Jira API: two sample projects, 42 open volunteer requests, a saved
+A judge's site has no history. Jira Settings (gear icon) → **Marketplace apps** → **Why Did It Move** in the
+left sidebar → **Load the example story** makes a real week happen in a minute, through the Jira API: two sample projects, 42 open volunteer requests, a saved
 filter with a written definition, a first snapshot, then 3 closed, 2 moved to the events project, 2 new
 ones and the filter rewritten to leave out work items labelled `internal`, and a second snapshot: 42 → 37.
 The app only ever writes to projects with the sample keys that carry its own project property; a project
